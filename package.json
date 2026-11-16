@@ -1,6 +1,6 @@
 {
   "name": "@raffiniert-media-ag/payload-live-preview-inspector",
-  "version": "2.1.4",
+  "version": "2.2.0",
   "homepage": "https://raffiniert.biz",
   "description": "Click-to-edit for Payload's Live Preview - click a component, land on its field - and a workspace around Payload's form: page mode, an outline, focus mode, a resizable split, a block toolbar in the preview, screen widths and a phone layout.",
   "keywords": [
@@ -56,6 +56,11 @@
       "types": "./dist/exports/path.d.ts",
       "import": "./dist/exports/path.js",
       "default": "./dist/exports/path.js"
+    },
+    "./events": {
+      "types": "./dist/exports/events.d.ts",
+      "import": "./dist/exports/events.js",
+      "default": "./dist/exports/events.js"
     }
   },
   "main": "./dist/index.js",

@@ -1733,6 +1733,96 @@ test('editor: the outline lists the rows by what they hold, and takes the form t
   await expect(page.locator(PATH_BAR)).toContainText('Feature 31')
 })
 
+/** Every selection the editor announces from now on, in order - see `src/utilities/events.ts`. */
+const recordSelections = (page: Page) =>
+  page.evaluate(() => {
+    const seen: unknown[] = []
+    ;(window as unknown as { __selections: unknown[] }).__selections = seen
+    window.addEventListener('payload-live-preview-inspector:selection', (event) =>
+      seen.push((event as CustomEvent).detail),
+    )
+  })
+
+const selections = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __selections: Record<string, unknown>[] }).__selections)
+
+test('events: a click in the preview tells the admin the block and the field it chose', async ({ page }) => {
+  const frame = await openEditor(page)
+  await recordSelections(page)
+  await firstSection(frame).click()
+
+  await expect.poll(() => selections(page)).toHaveLength(1)
+  const [selection] = await selections(page)
+  expect(selection).toMatchObject({
+    document: { collection: 'pages' },
+    field: { label: 'Überschrift', path: 'sections.0.heading' },
+    rows: [{ label: 'Feature 1', path: 'sections.0', summary: 'Feature section 1' }],
+    source: 'preview',
+  })
+  expect(selection.text).toContain('Feature section 1')
+  expect(String(selection.previewPath)).toMatch(/heading$/)
+  expect((selection.document as { id?: unknown }).id).toBeTruthy()
+})
+
+test('events: a choice in the outline is announced as one, without a field', async ({ page }) => {
+  await openEditor(page)
+  await recordSelections(page)
+  await page.click('[data-payload-live-preview-inspector-outline-toggle]')
+  await page.locator('[role=treeitem]', { hasText: 'Feature section 1' }).first().click()
+
+  await expect.poll(() => selections(page)).toHaveLength(1)
+  const [selection] = await selections(page)
+  expect(selection).toMatchObject({ rows: [{ path: 'sections.0' }], source: 'outline' })
+  expect(selection.field).toBeUndefined()
+})
+
+test('events: asked to show a field, the form and the preview go there, and nothing is announced', async ({
+  page,
+}) => {
+  const frame = await openEditor(page)
+  await recordSelections(page)
+
+  // Section 31 is collapsed, in a tab that is not open, and far below in the preview.
+  const answer = await page.evaluate(
+    () =>
+      new Promise<{ status?: string; taken: boolean }>((resolve) => {
+        const result: { status?: string; taken: boolean } = { taken: false }
+        result.taken = !window.dispatchEvent(
+          new CustomEvent('payload-live-preview-inspector:show', {
+            cancelable: true,
+            detail: {
+              onStatus: (status: string) => resolve({ ...result, status }),
+              path: 'sections.30.heading',
+            },
+          }),
+        )
+        setTimeout(() => resolve(result), 15_000)
+      }),
+  )
+
+  expect(answer).toEqual({ status: 'done', taken: true })
+  await expect(page.locator('#field-sections__30__heading')).toBeInViewport({ timeout: 10_000 })
+  await expect(frame.locator('h2', { hasText: 'Feature section 31' }).first()).toBeInViewport({ timeout: 10_000 })
+  expect(await selections(page)).toEqual([])
+})
+
+test('events: a place the form does not have is reported, not guessed', async ({ page }) => {
+  await openEditor(page)
+  const status = await page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        window.dispatchEvent(
+          new CustomEvent('payload-live-preview-inspector:show', {
+            cancelable: true,
+            detail: { onStatus: resolve, path: 'sections.900.heading' },
+          }),
+        )
+        setTimeout(() => resolve('no answer'), 15_000)
+      }),
+  )
+  expect(status).toBe('not-found')
+})
+
 test('editor: focus mode shows only the block clicked in the preview, and “All fields” everything again', async ({
   page,
 }) => {

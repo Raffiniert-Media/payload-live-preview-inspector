@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.2.0
+
+### Other code in the admin hears where the editor is, and can ask to show a place
+
+Two DOM events on the admin's `window`, names and types in the new subpath
+`/events`. `payload-live-preview-inspector:selection` is sent when the editor
+chooses a place - a click in the preview, the outline, the path bar or the
+block toolbar - with the document, the rows the place is in, the field and the
+clicked text; `null` when the editor goes away.
+`payload-live-preview-inspector:show` asks the editor to take the form and the
+preview to a field or a row; it answers through `preventDefault()` and
+`onStatus('done' | 'not-found')`, and a row the form does not have is
+`not-found` rather than its list. Written for an assistant panel that should
+know what "this" means and point at a place in its answer; nothing in the
+plugin knows about one. See "Other code in the admin" in the README.
+
 ## 2.1.4
 
 ### Focus mode after another page of the same collection

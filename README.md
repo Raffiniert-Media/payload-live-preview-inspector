@@ -35,7 +35,7 @@ From auto-tagged leaves, the client also **infers block containers**, so clickin
 pnpm add @raffiniert-media-ag/payload-live-preview-inspector
 ```
 
-Requires `react`/`react-dom` 19 and Payload 3.84.1 or newer; `payload` and `@payloadcms/ui` are optional peers only needed on the admin side. The package has four entry points, split so nothing heavy can leak into your frontend bundles:
+Requires `react`/`react-dom` 19 and Payload 3.84.1 or newer; `payload` and `@payloadcms/ui` are optional peers only needed on the admin side. The package has five entry points, split so nothing heavy can leak into your frontend bundles:
 
 | Subpath     | Contains                                                               | Import it from                                  |
 | ----------- | ---------------------------------------------------------------------- | ------------------------------------------------ |
@@ -43,6 +43,7 @@ Requires `react`/`react-dom` 19 and Payload 3.84.1 or newer; `payload` and `@pay
 | `/client`   | `LivePreviewInspectorClient` (a `'use client'` component)                      | only the file that mounts the component          |
 | `/path`     | `inspectable`, `pathOf`, `stegaClean`, constants: pure, no components | everywhere else: pages, blocks, Server Components |
 | `/listener` | admin-side listener (imports `@payloadcms/ui`)                         | nowhere: the plugin wires it up for you          |
+| `/events`   | the editor's selection and show requests: names and types only         | other admin code that wants them                 |
 
 Bundlers treat `'use client'` barrels as indivisible: importing helpers from `/client` inside any client component drags the whole preview half into every visitor's bundle. Import them from `/path` instead.
 
@@ -244,6 +245,21 @@ docs.map((raw) => {
 
 The edited document itself listed on its own page (a page in its own "related pages") is edited in its form, not a second time in a drawer. `editor: { relatedDocuments: false }` turns all of this off; a relationship's text then goes to the relationship field, as before.
 
+## Other code in the admin
+
+The editor tells the rest of the admin where the editor chose to be, and takes requests to show a place. Both are DOM events on the admin's `window`, so a plugin that wants them imports nothing from this package and keeps working where it is not installed. The names and types are in `/events`.
+
+- **`payload-live-preview-inspector:selection`** (`SELECTION_EVENT`): sent when the editor chooses a place - a click in the preview, the outline, the path bar or the block toolbar. `detail` is an `InspectorSelection`: the document, the rows the place is in (`label`, index `path`, `summary`), the field when a field was clicked (`path`, `label`), the clicked text shortened, the preview's own tag of the element, and the `source`. Focusing a field in the form does not count as choosing. `detail` is `null` when the editor goes away.
+- **`payload-live-preview-inspector:show`** (`SHOW_EVENT`): dispatch it `cancelable` with an `InspectorShowRequest` - a field or row `path`, by index (`layout.2.heading`) or by row ids, and an optional `onStatus`. The editor calls `preventDefault()` when it takes the request, so `dispatchEvent` returning `true` means nobody did; it then opens the form at the place and scrolls the preview to it, as if the editor had chosen it in the path bar, and calls `onStatus('done')` or `onStatus('not-found')`. A row the form does not have is `not-found`, not its list. Showing a place is not announced as a selection.
+
+```ts
+import { SHOW_EVENT } from '@raffiniert-media-ag/payload-live-preview-inspector/events'
+
+const taken = !window.dispatchEvent(
+  new CustomEvent(SHOW_EVENT, { cancelable: true, detail: { onStatus: console.log, path: 'layout.2.heading' } }),
+)
+```
+
 ## Security
 
 The admin and the preview talk through `postMessage`, and the preview can change the document (the block toolbar). Both directions are locked down:
@@ -327,6 +343,8 @@ From `/client` (import only where you mount it):
 - `LivePreviewInspectorClient({ blockToolbar?, disableInteractions?, disableLinks?, hoverColor?, interactionModifier?, stega?, targetOrigin?, valueMatching? })`, all optional. `blockToolbar` (default `true`) shows the block toolbar in the preview. `disableInteractions` (default `true`) keeps a revealing click from also operating the page, and `interactionModifier` (default `'alt'`) is the key that turns it back into an ordinary click; see [What a click in the preview does](#what-a-click-in-the-preview-does). `targetOrigin` (default: the page's own origin) is the admin's origin, the only one the preview talks to; see [Security](#security).
 
 From `/listener`: `LivePreviewInspectorListener`, admin-side; the plugin registers it for you.
+
+From `/events`: `SELECTION_EVENT`, `SHOW_EVENT` and the types `InspectorSelection`, `InspectorSelectionRow`, `InspectorSelectionSource`, `InspectorShowRequest`, `InspectorShowStatus` - see [Other code in the admin](#other-code-in-the-admin).
 
 ## Known limitations
 

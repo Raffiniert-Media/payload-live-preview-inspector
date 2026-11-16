@@ -22,6 +22,7 @@ import { createPortal } from 'react-dom'
 
 import type { CaretHint } from '../utilities/caret.js'
 import type { Curtain } from '../utilities/curtain.js'
+import type { InspectorSelection, InspectorSelectionSource, InspectorShowStatus } from '../utilities/events.js'
 import type { EditorFeatures } from '../utilities/features.js'
 import type { RevealStatus } from '../utilities/messageTypes.js'
 import type { DocumentLeafValue } from '../utilities/pathResolution.js'
@@ -40,6 +41,7 @@ import {
   visibleRowsAfter,
 } from '../utilities/curtain.js'
 import { drawerForm, registerDrawerForm } from '../utilities/drawerForms.js'
+import { isShowRequest, SELECTION_EVENT, shortText, SHOW_EVENT } from '../utilities/events.js'
 import { humanize, previewStringsOf, stringsFor, translateLabel } from '../utilities/i18n.js'
 import { HOST_ATTRIBUTE, isolate } from '../utilities/isolate.js'
 import { DEFAULT_VIEWPORTS, isBoolean } from '../utilities/layout.js'
@@ -300,7 +302,8 @@ const LANDMARK_CHECK_MS = 3_000
 const reportedMissing = new Set<string>()
 
 /** Where a selection came from - which decides what else it moves. */
-type SelectionSource = 'form' | 'outline' | 'path' | 'preview' | 'toolbar'
+/** `request`: another part of the admin asked to show a place (`SHOW_EVENT`) - like `path`, but not the editor's own choice. */
+type SelectionSource = 'form' | 'outline' | 'path' | 'preview' | 'request' | 'toolbar'
 
 /** A click in the preview on another document's field, and how to answer it. */
 type RelatedClick = {
@@ -421,8 +424,8 @@ const Inspector: React.FC<LivePreviewInspectorListenerProps> = ({
   const hasSavePermissionRef = useRef(hasSavePermission)
   hasSavePermissionRef.current = hasSavePermission
   /** Which document this is - a page that lists itself is edited here, not in a drawer. */
-  const ownDocumentRef = useRef({ id: docID, collectionSlug })
-  ownDocumentRef.current = { id: docID, collectionSlug }
+  const ownDocumentRef = useRef({ id: docID, collectionSlug, globalSlug })
+  ownDocumentRef.current = { id: docID, collectionSlug, globalSlug }
   const relatedDocumentsRef = useRef(features.relatedDocuments)
   relatedDocumentsRef.current = features.relatedDocuments
   // What the user may change, field by field - the outline offers no more.
@@ -1345,6 +1348,45 @@ const Inspector: React.FC<LivePreviewInspectorListenerProps> = ({
   const beginTravelRef = useRef(beginTravel)
   beginTravelRef.current = beginTravel
 
+  /** Tells other code in the admin where the editor chose to be - see `utilities/events.ts`. */
+  const announce = useCallback(
+    (
+      rowIDPath: null | string,
+      source: InspectorSelectionSource,
+      about: Pick<InspectorSelection, 'field' | 'previewPath' | 'text'> = {},
+    ) => {
+      const own = ownDocumentRef.current
+      const rows = chainOf(rowIDPath ? outlineRef.current?.byRowIDPath.get(rowIDPath) : null).map((node) => ({
+        label: node.label,
+        path: node.path,
+        ...(node.summary ? { summary: node.summary } : {}),
+      }))
+      const detail: InspectorSelection | null =
+        rowIDPath || about.field
+          ? {
+              document: {
+                ...(own.collectionSlug ? { collection: own.collectionSlug } : {}),
+                ...(own.globalSlug ? { global: own.globalSlug } : {}),
+                ...(own.id !== undefined && own.id !== null ? { id: own.id } : {}),
+              },
+              rows,
+              source,
+              ...about,
+            }
+          : null
+      window.dispatchEvent(new CustomEvent(SELECTION_EVENT, { detail }))
+    },
+    [],
+  )
+  const announceRef = useRef(announce)
+  announceRef.current = announce
+  useEffect(
+    () => () => {
+      window.dispatchEvent(new CustomEvent(SELECTION_EVENT, { detail: null }))
+    },
+    [],
+  )
+
   /**
    * The editor is at `rowIDPath` now. Where it came from decides what else
    * follows: a choice in the preview, the outline or the path bar narrows
@@ -1353,7 +1395,11 @@ const Inspector: React.FC<LivePreviewInspectorListenerProps> = ({
    * hands as they tab through a column would hide the field they tab to next.
    */
   const select = useCallback(
-    (rowIDPath: null | string, from: SelectionSource, { focusField = false, reveal = false } = {}) => {
+    (
+      rowIDPath: null | string,
+      from: SelectionSource,
+      { focusField = false, focusPreview = true, reveal = false } = {},
+    ) => {
       if (rowIDPath && from !== 'form' && from !== 'preview' && raisePanel()) {
         // The preview just got shorter: the row is taken into what is left of it below.
         keepInPreviewOnceSettled(rowIDPath)
@@ -1375,12 +1421,16 @@ const Inspector: React.FC<LivePreviewInspectorListenerProps> = ({
       if (features.blockToolbar) {
         postToPreview({ type: SELECT_MESSAGE_TYPE, path: rowIDPath })
       }
-      if (rowIDPath && from !== 'preview' && from !== 'form') {
+      if (rowIDPath && focusPreview && from !== 'preview' && from !== 'form') {
         // Taken there in the preview too, the way focusing a field is.
         postToPreview({ type: FOCUS_MESSAGE_TYPE, path: rowIDPath })
       }
+      // A click in the preview announces itself, with the field it reached.
+      if (from === 'outline' || from === 'path' || from === 'toolbar') {
+        announce(rowIDPath, from)
+      }
     },
-    [applyIsolation, beginTravel, features.blockToolbar, keepInPreviewOnceSettled, postToPreview, raisePanel],
+    [announce, applyIsolation, beginTravel, features.blockToolbar, keepInPreviewOnceSettled, postToPreview, raisePanel],
   )
   const selectRef = useRef(select)
   selectRef.current = select
@@ -1859,6 +1909,19 @@ const Inspector: React.FC<LivePreviewInspectorListenerProps> = ({
       if (rowIDPath) {
         selectRef.current(rowIDPath, 'preview')
       }
+      if (resolvedPath) {
+        const fieldPath = fieldPathFromFormState(resolvedPath, formState) ?? resolvedPath
+        const isField = fieldPath !== rowPath
+        const target =
+          isField && schemaNow ? describeTarget(schemaNow.fields, fieldPath, formState, schemaNow.blocksMap) : null
+        announceRef.current(rowIDPath, 'preview', {
+          ...(isField
+            ? { field: { path: fieldPath, ...(target ? { label: labelOfTarget(target, languageRef.current) } : {}) } }
+            : {}),
+          previewPath: data.path,
+          text: shortText(parseCaretHint(data.caret)?.text),
+        })
+      }
 
       revealRef.current(path, { caret: parseCaretHint(data.caret), onStatus, veil })
     }
@@ -1871,6 +1934,66 @@ const Inspector: React.FC<LivePreviewInspectorListenerProps> = ({
       valuesChannelRef.current = null
     }
   }, [iframeRef, activeURL, features.blockToolbar, pushStructure, queueRowAction])
+
+  /* ------------------------------------------- show a place, when asked to */
+
+  useEffect(() => {
+    // Another part of the admin names a place (`SHOW_EVENT`): the form goes
+    // there, and so does the preview, as if the editor had chosen it in the
+    // path bar - but it is not announced as their choice.
+    const onShow = (event: Event) => {
+      const request = (event as CustomEvent<unknown>).detail
+      if (!isShowRequest(request)) {
+        return
+      }
+      event.preventDefault()
+      const report = (status: InspectorShowStatus) => {
+        try {
+          request.onStatus?.(status)
+        } catch {
+          // The caller's to handle; the reveal goes on regardless.
+        }
+      }
+      if (!closeRelatedRef.current()) {
+        report('not-found')
+        return
+      }
+      const formState = getFieldsRef.current()
+      const resolved = resolveRowIDs(request.path, formState)
+      // Deeper than a field only inside one that is not a list of rows - a
+      // rich text's paragraph. A row that is not there is not a place to show:
+      // the reveal would settle for the list around it.
+      const field = resolved ? fieldPathFromFormState(resolved, formState) : null
+      if (!resolved || !field || (field !== resolved && formState[field]?.rows !== undefined)) {
+        report('not-found')
+        return
+      }
+      const rowPath = rowPathOf(resolved, formState)
+      const rowIDPath = rowPath ? toRowIDPath(rowPath, formState) : null
+      const isRow = rowPath === resolved
+      const veil = beginTravelRef.current(
+        resolved,
+        focusModeRef.current && rowIDPath ? rowIDPath : isolationRef.current,
+      )
+      if (rowIDPath) {
+        selectRef.current(rowIDPath, 'request', { focusPreview: isRow })
+      }
+      if (!isRow) {
+        postToPreview({ type: FOCUS_MESSAGE_TYPE, path: toRowIDPath(resolved, formState) })
+      }
+      revealRef.current(resolved, {
+        focus: false,
+        onStatus: (status) => {
+          if (status !== 'started') {
+            report(status)
+          }
+        },
+        veil,
+      })
+    }
+    window.addEventListener(SHOW_EVENT, onShow)
+    return () => window.removeEventListener(SHOW_EVENT, onShow)
+  }, [postToPreview])
 
   /* --------------------------------------- the form, as the editor moves in it */
 
