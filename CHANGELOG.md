@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.1
+
+### An upload's file name stays as it is in stega mode
+
+`filename` joins `id`, `blockType`, `blockName` and `slug` among the keys stega
+mode never encodes, at every depth (`sizes.small.filename` too). A file name
+with a space - `Team photo-1.png` - passed the two-word rule and got the
+invisible characters appended; code builds file addresses from it, and on a
+customer site a crop address became too long for the server (414), so the
+picture was missing in the preview. `alt` is still encoded.
+
 ## 2.2.0
 
 ### Other code in the admin hears where the editor is, and can ask to show a place

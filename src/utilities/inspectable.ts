@@ -18,9 +18,12 @@ export const SERIALIZED_PATH_KEY = '__payloadLivePreviewPath'
 /**
  * Keys whose string values are compared programmatically by virtually every
  * consumer (`block.blockType === 'heroBlock'`, `key={block.id}`, slug
- * routing) - stega mode never encodes these.
+ * routing) - stega mode never encodes these. `filename` is an upload's file
+ * name, which code builds file addresses from: one with a space passed the
+ * two-word rule, and the invisible characters made a crop address too long
+ * for the server (414).
  */
-const STEGA_SKIP_KEYS = ['blockName', 'blockType', 'id', 'slug']
+const STEGA_SKIP_KEYS = ['blockName', 'blockType', 'filename', 'id', 'slug']
 
 /**
  * Display-text keys that are encoded even when single-word (the two-word
@@ -84,7 +87,7 @@ export type StegaOptions = {
   filter?: (args: { defaultEncode: boolean; key: string; path: string; value: string }) => boolean
   /**
    * Additional field names that are never encoded, on top of the built-in
-   * `id`, `blockType`, `blockName`, `slug`.
+   * `id`, `blockType`, `blockName`, `slug`, `filename`.
    */
   skipKeys?: string[]
 }
@@ -250,7 +253,7 @@ export type InspectableOptions = {
    * encoded: single-token values (`'default'`, `'topRight'`) are what
    * consuming code uses as object keys / enum discriminants / comparison
    * targets - Payload select/radio values stay raw by construction. Also
-   * always skipped: the keys `id`, `blockType`, `blockName`, `slug`, values
+   * always skipped: the keys `id`, `blockType`, `blockName`, `slug`, `filename`, values
    * shaped like URLs, emails, ISO dates, numbers, hex colors or uuids, and
    * strings read out of arrays (`hasMany`). Single-word *display* text (a
    * `'Kontakt'` heading) simply isn't stega-tagged - the value-matching

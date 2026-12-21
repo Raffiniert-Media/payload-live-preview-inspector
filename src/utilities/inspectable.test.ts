@@ -193,6 +193,24 @@ describe('inspectable / pathOf', () => {
       expect(page.layout[0].slug).toBe('home')
     })
 
+    it('skips an upload’s filename, also in its sizes, even with spaces', () => {
+      const page = inspectable(
+        {
+          image: {
+            alt: 'Das Team im Studio',
+            filename: 'Team photo-1.png',
+            sizes: { small: { filename: 'Team photo-1-600x900.png' } },
+          },
+        },
+        { stega: true },
+      )
+
+      expect(page.image.filename).toBe('Team photo-1.png')
+      expect(page.image.sizes.small.filename).toBe('Team photo-1-600x900.png')
+      expect(stegaClean(page.image.alt)).toBe('Das Team im Studio')
+      expect(page.image.alt).not.toBe('Das Team im Studio')
+    })
+
     it('skips programmatic-looking values like URLs and dates', () => {
       const page = inspectable({ href: 'https://example.com', publishedAt: '2026-07-15' }, { stega: true })
 
