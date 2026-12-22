@@ -118,6 +118,30 @@ export const PreviewClient = ({ initialData }: Props) => {
         >
           A button inside a tagged area
         </button>
+        {/* A form field and a control that acts on the press, as a select does
+            that opens on pointerdown: both used to act before the click the
+            inspector takes. */}
+        <input
+          aria-label="A field inside a tagged area"
+          data-testid="tagged-input"
+          onFocus={(event) => {
+            event.currentTarget.dataset.focused = 'true'
+          }}
+          type="text"
+        />
+        <button
+          aria-controls="tagged-press-list"
+          aria-expanded={false}
+          data-testid="tagged-press-button"
+          onPointerDown={(event) => {
+            event.currentTarget.dataset.pressed = 'true'
+          }}
+          role="combobox"
+          style={{ display: 'block', margin: '1rem 0' }}
+          type="button"
+        >
+          A control that opens on the press
+        </button>
         {/* An in-page control built as a link — what a popup trigger is. The
             host listener above is what opens it, so this exercises the order
             between that listener and the inspector's. */}

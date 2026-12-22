@@ -169,6 +169,15 @@ const modifierHeld = (
 }
 
 /**
+ * Controls that act on the press rather than on the click: a field takes the
+ * focus, a select opens. The click that follows is the inspector's, so under
+ * `disableInteractions` the press has to be too, or the field holds the focus
+ * for a moment and the keys typed next land in the admin's field.
+ */
+const PRESS_CONTROL =
+  'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="checkbox"], [role="radio"], [role="slider"], [role="spinbutton"], [role="switch"], [role="textbox"]'
+
+/**
  * Whether this link points into the page it is on rather than away from it.
  *
  * The distinction matters only under the modifier: a fragment link is a control
@@ -447,6 +456,33 @@ const PreviewInspector: React.FC<LivePreviewInspectorClientProps> = ({
       event.stopPropagation()
     }
 
+    // The press a form control acts on, taken when the click after it will be.
+    const takesPress = (event: MouseEvent): boolean => {
+      if (!disableInteractions || toolbar?.owns(event.target) || modifierHeld(event, interactionModifier)) {
+        return false
+      }
+      if (!(event.target as Element | null)?.closest?.(PRESS_CONTROL)) {
+        return false
+      }
+      taggerRef.current?.flush()
+      return Boolean(findTarget(event)?.getAttribute(LIVE_PREVIEW_PATH_ATTRIBUTE))
+    }
+
+    // Kept from the page's own listeners (a select that opens on it), not
+    // prevented: what a cancelled pointerdown suppresses differs by browser.
+    const onPointerDown = (event: PointerEvent) => {
+      if (takesPress(event)) {
+        event.stopPropagation()
+      }
+    }
+
+    // The focus and a native select's opening are this event's default.
+    const onMouseDown = (event: MouseEvent) => {
+      if (takesPress(event)) {
+        swallow(event)
+      }
+    }
+
     const onClick = (event: MouseEvent) => {
       // The toolbar's own buttons: theirs, not the page's and not a reveal.
       if (toolbar?.owns(event.target)) {
@@ -566,6 +602,8 @@ const PreviewInspector: React.FC<LivePreviewInspectorClientProps> = ({
      * window-capture first.
      */
     window.addEventListener('click', onClick, { capture: true })
+    window.addEventListener('pointerdown', onPointerDown, { capture: true })
+    window.addEventListener('mousedown', onMouseDown, { capture: true })
 
     return () => {
       window.removeEventListener('message', onStatus)
@@ -576,6 +614,8 @@ const PreviewInspector: React.FC<LivePreviewInspectorClientProps> = ({
       document.removeEventListener('mousemove', onMouseMove)
       document.documentElement.removeEventListener('mouseleave', onMouseLeave)
       window.removeEventListener('click', onClick, { capture: true })
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true })
+      window.removeEventListener('mousedown', onMouseDown, { capture: true })
       if (hoverFrame) {
         cancelAnimationFrame(hoverFrame)
       }

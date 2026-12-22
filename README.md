@@ -204,6 +204,10 @@ A click that resolves to a field **only** reveals that field. The page's own han
 
 A click is answered in the frame it happens in: the element is framed and tinted, a ripple spreads from the pointer, and a chip names the field by the label the admin shows for it (`→ Überschrift`). Where the form has to open rows or switch tabs to get there, it does so in one movement; with `scrollBehavior: 'instant'` the form fades out, opens everything unseen and fades back in at the field. If the admin has no field to go to (a row deleted after the preview rendered), the mark turns red and says so. All of it takes the admin's accent colour (Payload's `--theme-success-500`, light or dark theme).
 
+On a form field or a control that acts on the press (`input`, `textarea`, `select`, `contenteditable`, the ARIA roles `combobox`, `checkbox`, `radio`, `slider`, `spinbutton`, `switch`, `textbox`), the press is taken as well: `pointerdown` is kept from the page's listeners and `mousedown` is prevented. The field does not take the focus for the moment before the reveal moves it to the admin, and a select that opens on `pointerdown` (Radix, React Aria) stays shut. Under the modifier both work as for a visitor.
+
+What is taken is the `click`, and for those controls the press. A page handler that acts on `mouseup` or `pointerup` still runs: a whole-card link that follows its address on `mouseup` navigates the preview while the click reveals the field. Follow on `click`, and leave it alone when `defaultPrevented` is set.
+
 A click that resolves to **no** field is never taken. Anything outside the edited document (a header, a cookie banner) keeps working exactly as it does for a visitor.
 
 The interception listens on `window` rather than on `document`, which matters whenever the host page has a capture-phase click handler of its own: two capture listeners on the same node run in registration order, and the capture phase descends Window → Document, so listening a level up is first regardless of mount order.

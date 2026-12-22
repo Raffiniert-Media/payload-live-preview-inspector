@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.2.2
+
+### A plain click on a form field in the preview leaves it without the focus
+
+On a form field or a control that acts on the press (`input`, `textarea`,
+`select`, `contenteditable`, the ARIA roles `combobox`, `checkbox`, `radio`,
+`slider`, `spinbutton`, `switch`, `textbox`), the inspector now takes the press
+as well as the click: `pointerdown` is kept from the page's listeners,
+`mousedown` is prevented. Until now the field took the focus on the press and
+kept it for the moment before the reveal moved it to the admin, and a select
+that opens on `pointerdown` (Radix) opened in the preview while its field was
+revealed in the form. With the modifier (⌥ by default) both work as before.
+The README now also says that a page handler on `mouseup` is not stopped: a
+whole-card link should follow its address on `click`.
+
 ## 2.2.1
 
 ### An upload's file name stays as it is in stega mode

@@ -928,6 +928,51 @@ test('holding the modifier operates the page and reveals nothing', async ({ page
   await expect(page.locator('#field-title')).not.toHaveClass(/flash/)
 })
 
+test('a plain click on a form field leaves it without the focus and reveals its field', async ({ page }) => {
+  await login(page)
+
+  const frame = await openLivePreview(page)
+  const input = frame.locator('[data-testid="tagged-input"]')
+
+  await input.click()
+
+  // Focus is a default of the press, before any click: the field had it for a
+  // moment, then the reveal took it to the admin. Asked of the field itself, as
+  // the preview ends up without the focus either way.
+  await expect(input).not.toBeFocused()
+  await expect(input).not.toHaveAttribute('data-focused', 'true')
+  const titleField = page.locator('#field-title')
+  await expect(titleField).toBeInViewport()
+  await expect(titleField).toHaveClass(/flash/)
+})
+
+test('a control that acts on the press stays shut on a plain click, and opens with the modifier', async ({ page }) => {
+  await login(page)
+
+  const frame = await openLivePreview(page)
+  const control = frame.locator('[data-testid="tagged-press-button"]')
+
+  await control.click()
+  await expect(page.locator('#field-title')).toHaveClass(/flash/)
+  await expect(control).not.toHaveAttribute('data-pressed', 'true')
+
+  await control.click({ modifiers: ['Alt'] })
+  await expect(control).toHaveAttribute('data-pressed', 'true')
+})
+
+test('with the modifier a form field takes the focus and what is typed', async ({ page }) => {
+  await login(page)
+
+  const frame = await openLivePreview(page)
+  const input = frame.locator('[data-testid="tagged-input"]')
+
+  await input.click({ modifiers: ['Alt'] })
+  await expect(input).toBeFocused()
+  await expect(input).toHaveAttribute('data-focused', 'true')
+  await page.keyboard.type('abc')
+  await expect(input).toHaveValue('abc')
+})
+
 test('a page that frames the preview from another origin gets nothing from it', async ({ baseURL, page }) => {
   await login(page)
   await page.goto('/admin/collections/pages')
