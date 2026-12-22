@@ -1923,7 +1923,11 @@ const Inspector: React.FC<LivePreviewInspectorListenerProps> = ({
         })
       }
 
-      revealRef.current(path, { caret: parseCaretHint(data.caret), onStatus, veil })
+      // A click on the block as a whole shows and marks it and leaves the
+      // focus where it was: its first field was often a select or a
+      // relationship, and what was typed next went into its search.
+      const onBlockItself = Boolean(resolvedPath) && resolvedPath === rowPath
+      revealRef.current(path, { caret: parseCaretHint(data.caret), focus: !onBlockItself, onStatus, veil })
     }
 
     window.addEventListener('message', handleMessage)

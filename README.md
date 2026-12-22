@@ -198,7 +198,7 @@ Elements whose paths share an Array/Blocks row prefix vote for their closest com
 
 ## What a click in the preview does
 
-A click that resolves to a field **only** reveals that field. The page's own handler never runs, so a card does not open its dialog, a popup trigger does not open its popup and a carousel arrow does not advance: click-to-field means one thing happens, not two. Pass `disableInteractions={false}` to get the old behaviour, where a click did both.
+A click that resolves to a field **only** reveals that field, and focuses it. A click on a block as a whole (its padding, a background) opens and marks the block in the form and focuses none of its fields. The page's own handler never runs, so a card does not open its dialog, a popup trigger does not open its popup and a carousel arrow does not advance: click-to-field means one thing happens, not two. Pass `disableInteractions={false}` to get the old behaviour, where a click did both.
 
 **Hold ⌥/Alt to operate the page instead.** The click is then an ordinary click and no field is revealed, which is how an editor opens a dialog, steps a carousel or expands an accordion to look at what is inside it, and the only way to reach that content in order to click into *it*. `interactionModifier` picks the key (`'alt' | 'ctrl' | 'meta' | 'shift' | 'none'`); `'none'` removes the escape hatch. The hint in the bar above the preview names whichever key is configured, because the preview reports its setting to the admin, so an editor can find it without reading this file.
 

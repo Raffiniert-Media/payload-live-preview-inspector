@@ -15,6 +15,15 @@ revealed in the form. With the modifier (⌥ by default) both work as before.
 The README now also says that a page handler on `mouseup` is not stopped: a
 whole-card link should follow its address on `click`.
 
+### A click on a block as a whole focuses none of its fields
+
+A click that resolves to a row itself - a block's padding, its background, a
+picture that is no field - opens and marks the row in the form and leaves the
+focus where it was. It used to focus the row's first field; on a block whose
+first field is a select or a relationship, what the editor typed next went
+into its search. A click on a field (a heading, a text) still focuses that
+field, and a block added from the preview still gets the cursor.
+
 ## 2.2.1
 
 ### An upload's file name stays as it is in stega mode

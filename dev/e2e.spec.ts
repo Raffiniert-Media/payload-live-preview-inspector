@@ -960,6 +960,24 @@ test('a control that acts on the press stays shut on a plain click, and opens wi
   await expect(control).toHaveAttribute('data-pressed', 'true')
 })
 
+test('a plain click on a block beside its fields marks the block and focuses none of them', async ({ page }) => {
+  await login(page)
+
+  const frame = await openLivePreview(page, 'pages')
+  const section = frame.locator('section').filter({ has: firstSection(frame) }).first()
+
+  // In its padding, above the heading: the block, none of its fields. Its first
+  // field used to take the focus, and on a block whose first field is a select
+  // what was typed next went into the select's search.
+  await section.click({ position: { x: 8, y: 8 } })
+
+  const row = page.locator('#sections-row-0')
+  await expect(row).toBeInViewport()
+  await expect(row).toHaveClass(/flash/)
+  await expect(page.locator('#field-sections__0__heading')).not.toBeFocused()
+  expect(await row.evaluate((el) => el.contains(document.activeElement))).toBe(false)
+})
+
 test('with the modifier a form field takes the focus and what is typed', async ({ page }) => {
   await login(page)
 
